@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "2fa-web-vault",
+  "main": "worker/index.ts",
+  "workers_dev": true,
+  "preview_urls": false,
+  "compatibility_date": "2026-05-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api",
+      "/api/*"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "2fa-web-db",
+      "migrations_dir": "migrations","database_id": "0bc34438-d58e-4c51-b2ca-25d7f264e11c"
+    }
+  ],
+  "observability": {
+    "enabled": false
+  }
+}

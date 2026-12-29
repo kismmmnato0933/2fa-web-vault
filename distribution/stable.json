@@ -1,0 +1,4 @@
+{
+  "payload": "{\"schema\":1,\"version\":\"1.0.0\",\"digest\":\"281cb8f5bad1940321091c01a7436b9157164f97b26772d90fa95b6e293074b4\",\"notes\":\"Worker 2FA 首次发布。支持个人密码库、动态验证码、管理员认领、邀请和公开注册，以及由管理员确认的版本更新。首次部署请使用新的 D1 数据库。\\n本版新增迁移：0001_init.sql\\n\\n包含 1 个数据库迁移文件。仅执行未应用的迁移。\",\"migrations\":[\"0001_init.sql\"],\"compatible\":true}",
+  "signature": "+c5nc0ZoKsTz9c8hzx/VM73a4IybJDy9GVrbAzBbR6kdkYTqWIw3sxOib2AajXnAjxcw/j2/Pa72koZVjFHM3Q=="
+}

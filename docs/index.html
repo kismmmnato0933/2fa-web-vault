@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tObdFYTz2CELUdqafUqctvc68gNkVm6d5eRs36GciRE='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>部署向导 · Worker 2FA</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(white,#212121);--ink:light-dark(#141414,#f7f7f7);--dim:light-dark(#606060,#bdbdbd);--soft:light-dark(#f4f4f4,#333);--line:light-dark(#e4e4e4,#414141);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:var(--ink);background:light-dark(#fafafa,#171717)}
+*{box-sizing:border-box}body{max-width:660px;margin:6vh auto;padding:0 14px}header,nav,footer,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,footer{justify-content:space-between}header{margin:0 6px 20px}b{font-weight:600}small,p{color:var(--dim)}p{margin:6px 0 16px}h1{font-size:24px;margin:0}h2{font-size:16px;margin:24px 0 4px}main{background:var(--bg);padding:clamp(18px,5vw,36px);border-radius:22px;border:1px solid var(--line)}nav{margin-bottom:24px;font-size:13px;gap:6px}nav span{flex:1;padding:8px 0;border-bottom:3px solid var(--line);color:var(--dim)}nav .on{color:var(--ink);border-color:light-dark(#168361,#66d5ac)}
+button,a{color:inherit;cursor:pointer;display:inline-flex;justify-content:center;align-items:center;min-height:42px;font:inherit;font-size:14px;text-decoration:none;border-radius:100px;background:transparent;padding:8px 15px;border:1px solid var(--line)}button:hover{background:var(--soft)}.primary,.primary:hover{background:var(--ink);color:var(--bg)}button:disabled{opacity:.43;cursor:default}footer{margin-top:22px}input[readonly]{font:14px monospace;color:inherit;width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--soft)}label{display:block;margin:18px 0 8px}input[type=checkbox]{width:17px;height:17px;vertical-align:middle}#msg{font-size:14px;margin:12px 0}ol{padding-left:22px}li{margin-top:10px}[hidden]{display:none!important}.tag{font-size:13px;font-weight:500;color:var(--dim)}code{overflow-wrap:anywhere}
+</style></head><body>
+<header><b>Worker 2FA　<span class="tag">部署向导</span></b><button id="reset">清除并重来</button></header>
+<main>
+<nav><span class="on">1　备份</span><span>2　部署</span><span>3　认领</span></nav>
+<section id="start"><h1>部署你的密码库</h1>
+<p>准备好 Cloudflare 和 GitHub 或 GitLab 账号。无需自备域名。配置在本机生成，请只使用可信版本的向导。</p>
+<h2>首次部署</h2><p>每个新站点生成一份独立配置。已有站点升级请在管理后台操作，切勿替换原服务密钥。</p>
+<button class="primary" id="new">生成安全配置</button><h2>还没创建管理员？</h2><p>仅当认领码过期或丢失时使用。换码不会生成新的服务密钥。</p>
+<button id="replace">更换认领码</button></section>
+<section hidden id="backup"><h1>先保存，再部署</h1>
+<div id="service"><h2>服务密钥</h2><p>整站恢复时需要。请放入安全的离线存储，与数据库、认领码分开保存。</p><button id="download">保存服务密钥备份</button></div>
+<h2>一次性管理员认领码</h2><p>只在自己的新站点输入。首次打开站点后 30 分钟内有效，最迟生成后 24 小时失效。</p>
+<button id="save">保存一次性认领码</button>
+<label><input type="checkbox" id="kept"> 我已妥善保存所需材料</label>
+<footer><small>页面关闭后无法找回</small><button disabled class="primary" id="next">下一步</button></footer>
+</section>
+<section hidden id="install"><h1 id="title">复制一次配置</h1>
+<p id="instructions"></p>
+<label for="value">运行时机密 <b id="field"></b></label>
+<input readonly id="value" type="password" autocomplete="off">
+<div class="row" style="margin-top:12px"><button id="copy">复制配置</button><button id="show">显示</button></div>
+<ol id="steps"><li>在 Cloudflare 授权 Git 仓库，选择账号，确认 Worker 名称并新建 D1 数据库。</li><li>在 VAULT_SECRET 一栏粘贴配置，然后确认部署。不要粘贴管理员认领码。</li><li>等待部署成功，记下 Cloudflare 显示的访问地址，再回到这里。</li></ol>
+<a href="https://deploy.workers.cloudflare.com/?url=https://github.com/kismmmnato0933/worker-2fa-template" id="cf" rel="noopener noreferrer" target="_blank">Deploy to Cloudflare ↗</a>
+<footer><button id="previous">返回备份</button><button class="primary" id="finish">已部署，下一步</button></footer></section>
+<section hidden id="claim"><h1>创建首个管理员</h1><p>已清除向导中的配置。复制过配置时，请清空剪贴板。</p><ol><li>在 Cloudflare 打开自己的站点，核对域名，进入 <code>/register</code>。</li><li>输入保存的认领码，设置用户名和主密码。请另存个人密码库恢复密钥。</li><li>使用外部验证器绑定 2FA，保存备用码。等下一组动态码再登录。</li></ol><p>站点默认邀请注册。登录后可在管理后台查看更新和域名设置指引。</p></section>
+<div id="msg" role="status"></div>
+</main>
+<footer><small>仅本地生成 · 不上传材料 · 闲置 10 分钟清除</small></footer>
+<script>
+// Also embedded verbatim in the offline wizard. Web Crypto only.
+async function material(replace = false) {
+  const encode = (a) =>
+    btoa(String.fromCharCode(...a))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replaceAll('=', '')
+  const random = () => encode(crypto.getRandomValues(new Uint8Array(32)))
+  const code = random()
+  const digest = encode(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))),
+  )
+  const claim = ['claim1', digest, Math.floor(Date.now() / 1000)].join('.')
+  return { code, value: replace ? claim : 'vault1.' + random() + '.' + claim }
+}
+
+const el=id=>document.getElementById(id)
+let data, replacing, downloaded, saved, timer
+function page(id,step){
+ for(const s of document.querySelectorAll('section'))s.hidden=s.id!==id
+ document.querySelectorAll('nav span').forEach((s,i)=>s.classList.toggle('on',i<=step))
+ el('msg').textContent=''
+ el('value').type='password'
+ el('show').textContent='显示'
+}
+function clearData(){
+ clearTimeout(timer)
+ data=null;el('value').value='';el('kept').checked=false;el('next').disabled=true
+}
+function reset(){clearData();page('start',0)}
+function idle(){
+ clearTimeout(timer)
+ if(data)timer=setTimeout(()=>{reset();el('msg').textContent='已清除未保存的配置。'},600000)
+}
+async function begin(replace){
+ try{
+ replacing=replace
+ downloaded=replace;saved=false
+ data=await material(replace)
+ el('service').hidden=replace
+ page('backup',0);idle()
+ }catch{el('msg').textContent='无法生成配置，请使用现代浏览器打开本地文件或 HTTPS 地址。'}
+}
+function check(){el('next').disabled=!(downloaded&&saved&&el('kept').checked)}
+function download(type,text){
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}))
+ link.download='vault-'+type+'-'+Date.now()+'.txt'
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+el('new').onclick=()=>begin(false)
+el('replace').onclick=()=>begin(true)
+el('download').onclick=()=>{download('service',data.value);downloaded=true;check()}
+el('save').onclick=()=>{download('claim',data.code);saved=true;check()}
+el('kept').onchange=check
+el('previous').onclick=()=>page('backup',0)
+el('next').onclick=()=>{
+ page('install',1)
+ el('value').value=data.value
+ el('field').textContent=replacing?'VAULT_BOOTSTRAP':'VAULT_SECRET'
+ el('steps').hidden=el('cf').hidden=replacing
+ el('instructions').textContent=replacing?'在 Cloudflare 的 Worker 设置中新增或更新 VAULT_BOOTSTRAP 机密并重新部署。不要修改 VAULT_SECRET。打开站点让新码生效。':'只粘贴到 Cloudflare 的机密输入框。请勿放在构建日志、公开配置或聊天中。'
+}
+el('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(data.value);el('msg').textContent='已复制配置'}
+ catch{el('value').select();el('msg').textContent='请手动复制选中的配置。'}
+}
+el('show').onclick=()=>{
+ const v=el('value');v.type=v.type==='password'?'text':'password'
+ el('show').textContent=v.type==='password'?'显示':'隐藏'
+}
+el('finish').onclick=()=>{clearData();page('claim',2)}
+el('reset').onclick=reset
+window.addEventListener('pagehide',reset)
+window.addEventListener('pointerdown',idle)
+window.addEventListener('keydown',idle)
+</script></body></html>

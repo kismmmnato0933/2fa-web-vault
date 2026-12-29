@@ -1,0 +1,70 @@
+{
+  "name": "2fa-web-vault",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "db:local": "wrangler d1 migrations apply DB --local --persist-to .wrangler/local",
+    "admin": "node scripts/admin.mjs",
+    "check": "vue-tsc --noEmit",
+    "build": "pnpm check && vite build",
+    "preview": "wrangler dev --local --persist-to .wrangler/local --env-file .dev.vars.local",
+    "test:browser": "pnpm build && tsx scripts/integration.ts --browser",
+    "test": "tsx --test tests/*.test.ts",
+    "test:integration": "tsx scripts/integration.ts",
+    "vault": "node scripts/install.mjs",
+    "test:deploy": "node --import tsx --test tests/deploy.test.mjs tests/rollout.test.mjs",
+    "deploy": "node scripts/deploy.mjs"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "workerd",
+      "sharp"
+    ]
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.17.0",
+    "@lucide/vue": "^1.96.0",
+    "@scure/base": "^2.5.1",
+    "hono": "^5.0.6",
+    "jsqr": "^1.4.0",
+    "otpauth": "^9.6.0",
+    "papaparse": "^5.7.2",
+    "qrcode": "^1.5.4",
+    "vue": "^3.5.48",
+    "vue-router": "^4.6.5",
+    "zod": "^4.6.7",
+    "wrangler": "4.177.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.19.5",
+    "@types/papaparse": "^5.5.3",
+    "@types/qrcode": "^1.5.6",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "vue-tsc": "^3.4.5"
+  },
+  "cloudflare": {
+    "bindings": {
+      "VAULT_SECRET": {
+        "description": "请粘贴[部署向导](https://kismmmnato0933.github.io/worker-2fa-template/)为本站生成的完整部署配置。不要填写管理员认领码。"
+      },
+      "DB": {
+        "description": "为新站点创建独立的 D1 数据库。"
+      }
+    }
+  },
+  "bin": {
+    "worker-2fa": "scripts/install.mjs"
+  }
+}

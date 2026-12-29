@@ -1,0 +1,252 @@
+import { chromium } from 'playwright-core'
+import { join } from 'node:path'
+import { TOTP } from 'otpauth'
+import QRCode from 'qrcode'
+import { token } from '../shared/crypto'
+import assert from 'node:assert/strict'
+export async function smoke(origin: string, invite: string, tmp: string) {
+  const browser = await chromium.launchPersistentContext(join(tmp, 'profile'), {
+    channel: 'chrome',
+    headless: true,
+    chromiumSandbox: true,
+    viewport: { width: 1040, height: 820 },
+  })
+  try {
+    const p = browser.pages()[0] || (await browser.newPage())
+    const pw = token(),
+      user = 'local-browser-check',
+      sitePassword = token(),
+      testKey = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
+    const caught: string[] = [],
+      forbidden = [pw, sitePassword, testKey]
+    p.on('request', (req) => {
+      if (forbidden.some((x) => req.url().includes(x) || req.postData()?.includes(x)))
+        caught.push('sensitive request')
+    })
+    p.on('pageerror', (e) => caught.push(e.name))
+    p.setDefaultTimeout(5500)
+    const button = (name: string) => p.getByRole('button', { name, exact: true })
+    const fill = (name: string, value: string) => p.getByLabel(name, { exact: true }).fill(value)
+    const click = (text: string) => button(text).click()
+    const link = (name: string) => p.getByRole('link', { name, exact: true }).click()
+    const see = (name: string) =>
+      p.getByText(name, { exact: true }).first().waitFor({ state: 'visible' })
+    const dialog = p.getByRole('dialog')
+    await p.clock.install()
+    await p.goto(origin + '/register')
+    await fill('用户名', user)
+    await fill('管理员认领码', invite)
+    await fill('主密码', pw)
+    await fill('确认主密码', pw)
+    await click('注册')
+    await see('保存密码库恢复密钥')
+    const rescue = (await dialog.locator('pre').innerText()).trim()
+    forbidden.push(rescue)
+    await click('已妥善保存，继续')
+    await see('绑定验证器')
+    await dialog.locator('img').waitFor()
+    const secret = (await dialog.locator('code').innerText()).trim()
+    await fill('验证器动态码', new TOTP({ secret }).generate())
+    await click('确认')
+    const backups = (await dialog.locator('pre').innerText()).trim().split('\n')
+    const backup = backups[0]
+    await click('已妥善保存，继续')
+    await fill('主密码', pw)
+    await dialog.getByRole('button', { name: '登录', exact: true }).click()
+    await click('使用一次性备用码')
+    await fill('一次性备用码', backup)
+    await click('确认')
+    await see('还没有保存的账号')
+    await p.locator('.avatar').click()
+    await link('管理后台')
+    await click('系统更新')
+    await button('检查更新').waitFor()
+    await p.setViewportSize({ width: 360, height: 800 })
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await p.setViewportSize({ width: 1040, height: 820 })
+    await click('注册与邀请')
+    await see('注册方式 · 邀请注册')
+    await click('切换为公开注册')
+    await fill('管理员动态验证码', new TOTP({ secret }).generate({ timestamp: Date.now() + 30000 }))
+    await click('确认切换')
+    await see('注册方式 · 公开注册')
+    await link('账号密码')
+    await link('2FA 管理')
+    await click('批量导入')
+    const data = await QRCode.toBuffer('otpauth://totp/GitHub:demo?secret=' + testKey)
+    await dialog
+      .locator('input[accept="image/*"]')
+      .setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: data })
+    await click('保存到密码库 · 1')
+    await see('GitHub')
+    await link('账号密码')
+    await click('添加账号')
+    await fill('名称', 'GitHub')
+    await fill('用户名', 'demo')
+    await fill('密码', sitePassword)
+    await p.getByLabel('关联已有 2FA').selectOption({ index: 1 })
+    await click('保存')
+    await button('复制验证码').waitFor()
+    const authRequests: string[] = []
+    const observe = (req: { url: () => string }) => {
+      const path = new URL(req.url()).pathname
+      if (path.startsWith('/api/v1/auth/')) authRequests.push(path)
+    }
+    p.on('request', observe)
+    const sessionCookie = async () =>
+      (await browser.cookies(origin)).find((c) => c.name === '__Host-vault')
+    const before = await sessionCookie()
+    assert.ok(before)
+    const unlock = async () => {
+      await see('解锁密码库')
+      await fill('主密码', pw)
+      await dialog.getByRole('button', { name: '解锁', exact: true }).click()
+      await p.getByRole('dialog', { name: '解锁密码库' }).waitFor({ state: 'hidden' })
+    }
+    await click('锁定')
+    await fill('主密码', token())
+    await dialog.getByRole('button', { name: '解锁', exact: true }).click()
+    await see('密码库解锁失败，请核对主密码或使用恢复密钥')
+    await unlock()
+    await button('复制验证码').waitFor()
+    await p.clock.fastForward(901000)
+    await unlock()
+    await button('复制验证码').waitFor()
+    await p.locator('.avatar').click()
+    await link('安全设置')
+    const minutes = p.getByLabel('自动锁定', { exact: true })
+    assert.equal(await minutes.inputValue(), '15')
+    await minutes.fill('0')
+    assert.equal(await button('保存').isDisabled(), true)
+    await minutes.fill('30')
+    await click('保存')
+    await see('已设置为闲置 30 分钟后锁定')
+    await p.clock.fastForward(901000)
+    assert.equal(await minutes.isVisible(), true)
+    await p.setViewportSize({ width: 375, height: 820 })
+    await minutes.fill('2')
+    await click('保存')
+    await see('已设置为闲置 2 分钟后锁定')
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await p.reload()
+    await unlock()
+    assert.equal(await minutes.inputValue(), '2')
+    await p.clock.fastForward(95000)
+    assert.equal(await minutes.isVisible(), true)
+    await p.clock.fastForward(27000)
+    await unlock()
+    assert.equal(await minutes.inputValue(), '2')
+    await p.setViewportSize({ width: 1040, height: 820 })
+    await link('账号密码')
+    await button('复制验证码').waitFor()
+    console.log('OK · 自动锁定延长、缩短、窄屏保存、刷新保留和定时解锁')
+    await p.reload()
+    await unlock()
+    await button('复制验证码').waitFor()
+    await p.goto(origin + '/login')
+    await unlock()
+    await button('复制验证码').waitFor()
+    await p.goto(origin + '/')
+    await click('解锁')
+    await unlock()
+    await button('复制验证码').waitFor()
+    await p.goto(origin + '/tools/password')
+    await click('解锁后保存')
+    await unlock()
+    await see('添加网站账号')
+    await click('关闭')
+    await p.goto(origin + '/tools/2fa')
+    await link('账号密码')
+    await unlock()
+    await button('复制验证码').waitFor()
+    p.off('request', observe)
+    assert.deepEqual(authRequests, [])
+    const after = await sessionCookie()
+    assert.ok(
+      after && before.value === after.value && before.expires === after.expires,
+      '解锁应复用现有会话',
+    )
+    console.log('OK · 手动锁定、自动锁定、刷新、登录页、首页、工具保存及导航均不发起新登录或 2FA')
+    await p.setViewportSize({ width: 375, height: 820 })
+    await p.getByRole('button', { name: /GitHub.*demo/ }).click()
+    await button('复制验证码').waitFor()
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await click('显示或隐藏密码')
+    await see(sitePassword)
+    await click('显示或隐藏密码')
+    await click('全部账号')
+    await link('2FA 管理')
+    await button('复制验证码').waitFor()
+    await link('公开工具')
+    await link('密码生成器')
+    await click('重新生成')
+    assert.equal(
+      await p
+        .locator('code')
+        .innerText()
+        .then((x) => x.length),
+      20,
+    )
+    await click('锁定')
+    await click('忘记主密码')
+    await fill('密码库恢复密钥', rescue)
+    await click('确认')
+    await click('使用一次性备用码')
+    await fill('一次性备用码', backups[1])
+    await click('确认')
+    const changed = token()
+    forbidden.push(changed)
+    await fill('新主密码', changed)
+    await fill('确认主密码', changed)
+    await click('确认')
+    await see('保存密码库恢复密钥')
+    await p.clock.fastForward(302000)
+    await see('登录密码库')
+    assert.equal(await dialog.locator('pre').count(), 0)
+    await fill('用户名', user)
+    await fill('主密码', changed)
+    await dialog.getByRole('button', { name: '登录', exact: true }).click()
+    await click('使用一次性备用码')
+    await fill('一次性备用码', backups[2])
+    await click('确认')
+    await p.getByRole('button', { name: /GitHub.*demo/ }).click()
+    await button('复制验证码').waitFor()
+    await click('显示或隐藏密码')
+    assert.equal(await p.getByText(sitePassword, { exact: true }).isVisible(), true)
+    await p.route('**/api/v1/auth/logout', (route) => route.abort())
+    await p.locator('.avatar').click()
+    await click('退出登录')
+    await button('重试退出').waitFor()
+    assert.equal(await p.getByText(sitePassword, { exact: true }).count(), 0)
+    await p.unroute('**/api/v1/auth/logout')
+    await click('重试退出')
+    await p.waitForURL(origin + '/tools/2fa')
+    assert.equal((await p.request.get(origin + '/api/v1/session')).status(), 401)
+    await click('注册账号')
+    await fill('用户名', 'public-member')
+    assert.equal(await dialog.getByLabel('一次性邀请码').count(), 0)
+    await fill('主密码', pw)
+    await fill('确认主密码', pw)
+    await click('注册')
+    await see('保存密码库恢复密钥')
+    await click('已妥善保存，继续')
+    await see('还没有保存的账号')
+    assert.equal((await (await p.request.get(origin + '/api/v1/session')).json()).role, 'user')
+    console.log('OK · 管理员切换公开注册、免邀请码注册普通账号')
+    assert.deepEqual(caught, [])
+    console.log(
+      'OK · Chrome 隔离注册、绑定、备用码、二维码导入、关联、锁定解锁、窄屏、本地生成、恢复后读取原记录、恢复材料超时、离线退出和重试',
+    )
+  } catch (e) {
+    const page = browser.pages()[0]
+    if (page)
+      console.error(
+        '页面',
+        new URL(page.url()).pathname,
+        await page.locator('h1,h2,[role=alert]').allTextContents(),
+      )
+    throw e
+  } finally {
+    await browser.close()
+  }
+}
